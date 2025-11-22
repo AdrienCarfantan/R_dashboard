@@ -1,0 +1,614 @@
+---
+title: "Visibilité des femmes dans l'audiovisuel"
+output:
+  flexdashboard::flex_dashboard:
+    orientation: column
+    vertical_layout: fill
+    theme: flatly
+runtime: shiny
+---
+
+```{r setup, include=FALSE}
+library(flexdashboard)
+library(ggplot2)
+library(plotly)
+library(shiny)
+library(dplyr)
+library(tibble)
+library(htmltools)
+library(writexl)
+library(tidyr)
+library(patchwork)
+library(ggrepel)
+library(rsconnect)
+```
+
+```{r}
+rsconnect::deployApp('C:/Users/adrie/OneDrive/Documents/projet')
+```
+
+
+
+```{r}
+base_stats <- read.csv(file = "20190308-stats.csv",na.strings = c("", "NA"))
+base_stats <- base_stats |>
+  mutate(
+    school_holiday_zones = ifelse(is.na(school_holiday_zones) | school_holiday_zones == "",
+                                  "Hors vacances", school_holiday_zones))
+```
+<!-- graphique1-->
+```{r}
+global_speech <- base_stats |> 
+  summarise(
+    total_femmes = sum(female_duration, na.rm = TRUE),
+    total_hommes = sum(male_duration, na.rm = TRUE)) |>
+  pivot_longer(cols = everything(), names_to = "categorie", values_to = "duree") |>
+  mutate(
+    pourcentage = 100 * duree / sum(duree),
+    label = paste0(round(pourcentage, 1), "%"),
+    categorie = recode(categorie,
+                       "total_femmes" = "Femmes",
+                       "total_hommes" = "Hommes",
+                       .default = categorie))
+```
+
+```{r}
+graphique <- plot_ly(data = global_speech,
+                     labels = ~categorie,
+                     values = ~pourcentage,
+                     type = "pie",
+                     textinfo = "label+percent", textposition = "inside", insidetextorientation = "horizontal",
+                     hoverinfo = "text", text = ~paste0(categorie, ": ", round(pourcentage, 1), "%"),
+                     marker = list(colors = c("#ff69b4", "#1e90ff"),
+                                   line = list(color = "white", width = 1)))|>
+  layout(title = "Répartition du temps de parole",
+         legend = list(orientation = "v", x = 0, y = 1))
+```
+<!-- graphique2-->
+```{r}
+moyenne_par_media <- base_stats |>
+  group_by(media_type) |>
+  summarise(
+    taux_moyen_femmes = mean(female_duration / (female_duration + male_duration) * 100, na.rm = TRUE))
+```
+
+```{r}
+graphique2 <- plot_ly(data = moyenne_par_media,
+                      x = ~media_type,
+                      y = ~taux_moyen_femmes,
+                      type = "bar",
+                      color = ~media_type,
+                      colors = c("radio" = "#ff8ba0", "tv" = "#7db9ff"),
+                      text = ~paste0("Taux moyen: ", round(taux_moyen_femmes, 1), "%"),
+                      textposition = "outside",
+                      hoverinfo = "text") |>
+  layout(title = "Taux moyen de parole des femmes par média",
+         xaxis = list(title = "Type de média"),
+         yaxis = list(title = "Taux moyen (%)", range = c(0, 60)))
+```
+<!-- graphique3-->
+```{r}
+base_stats <- base_stats |>
+  mutate(
+    periode_vacances = ifelse(school_holiday_zones == "Hors vacances",
+                              "Hors vacances", "Vacances scolaires"))
+
+vacances_comparaison <- base_stats |>
+  group_by(periode_vacances) |>
+  summarise(taux_moyen_femmes = mean(female_duration / (female_duration + male_duration) * 100, na.rm = TRUE))
+```
+
+```{r}
+graphique3 <- plot_ly(data = vacances_comparaison,
+                      x = ~periode_vacances,
+                      y = ~taux_moyen_femmes,
+                      type = "bar",
+                      color = ~periode_vacances,
+                      colors = c("Vacances scolaires" = "#ffb6c1", "Hors vacances" = "#7db9ff"),
+                      text = ~paste0("Taux moyen:", round(taux_moyen_femmes, 1), "%"),
+                      textposition = "outside",
+                      hoverinfo = "text") |>
+  layout(title = "Taux moyen de parole des femmes :\n vacances scolaires vs hors vacances",
+         xaxis = list(title = ""),
+         yaxis = list(title = "Taux moyen (%)", range = c(0, 50)))
+```
+<!-- graphique4-->
+```{r}
+base_stats <- base_stats |>
+  mutate(
+    heure_pointe = case_when(
+      media_type == "radio" & hour >= 6 & hour < 9 ~ "Heures de pointe",
+      media_type == "tv" & hour >= 19 & hour < 22 ~ "Heures de pointe",
+      TRUE ~ "Autres heures"))
+
+audience_comparaison <- base_stats |>
+  group_by(media_type, heure_pointe) |>
+  summarise(taux_moyen_femmes = mean(female_duration / (female_duration + male_duration) * 100, na.rm = TRUE))
+```
+
+```{r}
+graphique4 <- plot_ly(data = audience_comparaison,
+                      x = ~media_type,
+                      y = ~taux_moyen_femmes,
+                      type = "bar",
+                      color = ~heure_pointe,
+                      colors = c("Heures de pointe" = "#ff8ba0", "Autres heures" = "#7db9ff"),
+                      text = ~paste0(round(taux_moyen_femmes, 1), "%"),
+                      textposition = "outside",
+                      hoverinfo = "text") |>
+  layout(title = "Présence des femmes pendant les heures de forte audience",
+         xaxis = list(title = "Type de média"),
+         yaxis = list(title = "Taux moyen (%)", range = c(0, 50)),
+         barmode = "group",
+         legend = list(title = list(text = "Période")))
+```
+<!-- graphique5-->
+```{r}
+base_tv <- base_stats |> filter(media_type == "tv")
+tv_moyennes <- base_tv |>
+  group_by(channel_name) |>
+  summarise(
+    moyenne_femmes = mean(female_duration, na.rm = TRUE),
+    moyenne_hommes = mean(male_duration, na.rm = TRUE)) |>
+  pivot_longer(cols = c(moyenne_femmes, moyenne_hommes),
+               names_to = "categorie",
+               values_to = "duree_moyenne") |>
+  mutate(categorie = ifelse(categorie == "moyenne_femmes", "Femmes", "Hommes"))
+```
+
+```{r}
+graphique5 <- plot_ly(data = tv_moyennes,
+                      x = ~duree_moyenne,
+                      y = ~reorder(channel_name, duree_moyenne),
+                      type = "bar",
+                      color = ~categorie,
+                      colors = c("Femmes" = "#ff8ba0", "Hommes" = "#7db9ff"),
+                      text = ~paste0(categorie, ": ", round(duree_moyenne, 1), " h"),
+                      textposition = "none",
+                      orientation = "h",
+                      hoverinfo = "text") |>
+  layout(title = "Temps de parole moyen par chaine de television",
+         xaxis = list(title = "Duree moyenne (heures)"),
+         yaxis = list(title = "Chaine"),
+         barmode = "group")
+```
+<!-- graphique6-->
+```{r}
+base_radio <- base_stats |> filter(media_type == "radio")
+radio_moyennes <- base_radio |>
+  group_by(channel_name) |>
+  summarise(
+    moyenne_femmes = mean(female_duration, na.rm = TRUE),
+    moyenne_hommes = mean(male_duration, na.rm = TRUE)) |>
+  pivot_longer(cols = c(moyenne_femmes, moyenne_hommes),
+               names_to = "categorie",
+               values_to = "duree_moyenne") |>
+  mutate(categorie = ifelse(categorie == "moyenne_femmes", "Femmes", "Hommes"))
+```
+
+```{r}
+graphique6 <- plot_ly(data = radio_moyennes,
+                      x = ~duree_moyenne,
+                      y = ~reorder(channel_name, duree_moyenne),
+                      type = "bar",
+                      color = ~categorie,
+                      colors = c("Femmes" = "#ff8ba0", "Hommes" = "#7db9ff"),
+                      text = ~paste0(categorie, ": ", round(duree_moyenne, 1), " h"),
+                      textposition = "none",
+                      orientation = "h",
+                      hoverinfo = "text") |>
+  layout(title = "Temps de parole moyen par station de radio",
+         xaxis = list(title = "Duree moyenne (heures)"),
+         yaxis = list(title = "Station"),
+         barmode = "group")
+```
+<!-- graphique7-->
+```{r}
+base_stats <- base_stats |>
+  mutate(
+    year = as.numeric(substr(as.character(date), 1, 4)),
+    taux_femmes = ifelse(
+      (female_duration + male_duration) > 0,
+      100 * female_duration / (female_duration + male_duration),NA_real_)) |>
+  filter(!is.na(year))
+
+evolution_femmes <- base_stats |>
+  group_by(media_type, year) |>
+  summarise(
+    taux_moyen_femmes = mean(taux_femmes, na.rm = TRUE),
+    .groups = "drop")
+```
+
+```{r}
+graphique7 <- plot_ly(data = evolution_femmes,
+                      x = ~year,
+                      y = ~taux_moyen_femmes,
+                      type = 'scatter',
+                      mode = 'lines+markers',
+                      color = ~media_type,
+                      colors = c("radio" = "#ff8ba0", "tv" = "#7db9ff"),
+                      text = ~paste("Année:", year,
+                                    "<br>Taux moyen:", round(taux_moyen_femmes, 1), "%",
+                                    "<br>Média:", media_type),
+                      hoverinfo = "text") |>
+  layout(title = list(text = "Évolution du taux de parole des femmes (1995–2019)", x = 0.5),
+         xaxis = list(title = "Année", tickvals = sort(unique(evolution_femmes$year))),
+         yaxis = list(title = "Taux moyen (%)", range = c(0, 70)),showlegend = FALSE)
+```
+<!-- graphique8-->
+```{r}
+evolution_relative <- evolution_femmes |>
+  group_by(media_type) |>
+  arrange(year) |>
+  mutate(
+    progression = taux_moyen_femmes - lag(taux_moyen_femmes)) |>
+  filter(!is.na(progression))
+```
+
+```{r}
+graphique8 <- plot_ly(data = evolution_relative,
+                      x = ~year,
+                      y = ~progression,
+                      type = 'scatter',
+                      mode = 'lines+markers',
+                      color = ~media_type,
+                      colors = c("radio" = "#ff8ba0", "tv" = "#7db9ff"),
+                      text = ~paste("Année:", year, "<br>Progression:",
+                                    round(progression, 1), "<br>Média:", media_type),
+                      hoverinfo = "text") |>
+  layout(title = list(text = "Progression annuelle du taux de parole des femmes", x = 0.5),
+         xaxis = list(title = "Année", tickvals = sort(unique(evolution_relative$year))),
+         yaxis = list(title = "Évolution (en points de %)"),
+         shapes = list(
+      list(type = "line",x0 = min(evolution_relative$year),x1 = max(evolution_relative$year),y0 = 0,y1 = 0,
+        line = list(dash = "dash", color = "gray60"))))
+```
+<!-- gauge tv-->
+```{r}
+base_tv_years <- read.csv(file = "20190308-tv-years.csv",na = c("", "NA"))
+base_tv_years1 <- as.data.frame(t(base_tv_years))
+colnames(base_tv_years1) <- base_tv_years1[1, ]
+base_tv_years1 <- base_tv_years1[-1, ]
+chaine_names <- c("Médiane","Médiane.privé","Médiane.public","ARTE","Animaux","BFM.TV","Canal.","Canal..Sport","Chasse.et.pêche","Chérie.25","Comédie.","D8.C8","Euronews","Eurosport.France","France.2","France.24","France.3","France.5","France.O","Histoire","I.Télé.CNews","L.Equipe.21","LCI","LCP.Public.Sénat","La.chaîne.Météo","M6","Monte.Carlo.TMC","NRJ.12","Paris.Première","Planète.","TF1","TV.Breizh","TV5.Monde","Toute.l.Histoire","Téva","Voyage","W9")
+base_tv_years2 <- base_tv_years1 |> mutate(chaine = chaine_names)
+```
+
+```{r}
+output$chaine_gauge1 <- renderGauge({
+  req(input$annee1)
+  selected <- base_tv_years2 |>  filter(chaine == "Médiane")
+  value <- as.numeric(selected[[as.character(input$annee1)]])
+gauge(value = value,
+      min = 0,
+      max = 100,
+      label = paste0(selected$chaine, " - ", round(value, 1), "%"),
+      sectors = gaugeSectors(success = c(35, 100),
+                             warning = c(20, 35),
+                             danger = c(0, 20)))
+})
+```
+
+```{r}
+output$chaine_gauge2 <- renderGauge({
+  req(input$annee1, input$chaine)
+  selected <- base_tv_years2 |>  filter(chaine == input$chaine)
+  value <- as.numeric(selected[[as.character(input$annee1)]])
+gauge(value = value,
+      min = 0,
+      max = 100,
+      label = paste0(selected$chaine, input$annee1, " - ", round(value, 1), "%"),
+      sectors = gaugeSectors(success = c(35, 100),
+                             warning = c(20, 35),
+                             danger = c(0, 20)))
+})
+```
+<!-- gauge radio-->
+```{r}
+base_radio_years <- read.csv(file = "20190308-radio-years.csv",na = c("", "NA"))
+base_radio_years1 <- as.data.frame(t(base_radio_years))
+colnames(base_radio_years1) <- base_radio_years1[1, ]
+base_radio_years1 <- base_radio_years1[-1, ]
+radio_names <- c("Médiane","Médiane.privé","Médiane.public","Chérie.FM","Europe.1","France.Bleu","France.Culture","France.Info","France.Inter","France.Musique","Fun.Radio","MOUV","NRJ","Nostalgie","RFI","RFM","RMC","RTL","RTL.2","Radio.Classique","Rire.et.Chansons","Skyrock","Sud.Radio","Virgin.Radio")
+base_radio_years2 <- base_radio_years1 |> mutate(radio = radio_names)
+```
+
+```{r}
+output$radio_gauge3 <- renderGauge({
+    req(input$annee2)
+  selected <- base_radio_years2 |>  filter(radio == "Médiane")
+  value <- as.numeric(selected[[as.character(input$annee2)]])
+gauge(value = value,
+      min = 0,
+      max = 100,
+      label = paste0(selected$radio, " - ", round(value, 1), "%"),
+      sectors = gaugeSectors(success = c(35, 100),
+                             warning = c(20, 35),
+                             danger = c(0, 20)))
+})
+```
+
+```{r}
+output$radio_gauge4 <- renderGauge({
+    req(input$annee2, input$radio)
+  selected <- base_radio_years2 |>  filter(radio == input$radio)
+  value <- as.numeric(selected[[as.character(input$annee2)]])
+gauge(value = value,
+      min = 0,
+      max = 100,
+      label = paste0(selected$radio, input$annee2, " - ", round(value, 1), "%"),
+      sectors = gaugeSectors(success = c(35, 100),
+                             warning = c(20, 35),
+                             danger = c(0, 20)))
+})
+```
+<!-- camenbert1-->
+```{r}
+base2 <- read.table(file= "ina-csa-parole-femmes-genreprogramme.csv",
+                    sep = ",",
+                    header = TRUE,
+                    dec = ".",
+                    row.names = 1)
+```
+
+```{r}
+base_theme_2019 <- base2[-c(3,10,11,12),-c(1:7)]
+base_theme_2019 <- rownames_to_column(base_theme_2019, var = "genre")
+colnames(base_theme_2019) <- gsub("_2019$", "", colnames(base_theme_2019))
+base_theme_2019 <- base_theme_2019 |>
+  mutate(taux_hommes = (men_speech_duration / total_declarations_duration) * 100)
+base_theme_2019 <- base_theme_2019 |>
+  mutate(taux_autre = (other_duration / total_declarations_duration) * 100)
+base_theme_2019 <- base_theme_2019 |>
+  mutate(taux_femmes = (women_speech_duration / total_declarations_duration) * 100)
+```
+
+```{r}
+output$camenbert <- renderPlotly({
+  selected <- base_theme_2019 |>
+    filter(genre == input$genre) |>
+    pivot_longer(cols =  c(taux_hommes,taux_femmes,taux_autre),
+                 names_to = "categorie",
+                 values_to = "taux")
+  selected$categorie <- recode(selected$categorie,
+                               "taux_hommes" = "Hommes",
+                               "taux_femmes" = "Femmes",
+                               "taux_autre" = "Musique")
+  plot_ly(data = selected,
+        labels = ~categorie,
+        values = ~taux,
+        type = 'pie',
+        textinfo = 'label+percent',
+        insidetextorientation = 'radial',
+        hoverinfo = 'label+percent',
+        marker = list(colors = c("#E377C2", "#1F77B4", "#AAAAAA"),
+                  line = list(color = '#FFFFFF', width = 1))) |>
+    layout(title = paste0("Répartition du temps de parole sur ", selected$genre),
+           showlegend = TRUE, legend = list(orientation = "h", x = 0.3, y = -0.1))
+})
+```
+<!-- camenber2-->
+```{r}
+femmes_2019 <- base_theme_2019 |>
+  select(genre, women_speech_duration) |>
+  mutate(
+    part_globale = 100 * women_speech_duration / sum(women_speech_duration, na.rm = TRUE)) |>
+  filter(!is.na(part_globale) & women_speech_duration > 0)
+```
+
+```{r}
+graphique9 <- plot_ly(data = femmes_2019,
+                      labels = ~paste0(genre, " (", sprintf("%.1f", part_globale), "%)"),
+                      values = ~women_speech_duration,
+                      type = "pie",
+                      textinfo = "label",
+                      textposition = "outside",
+                      hoverinfo = "text",
+                      text = ~paste0(genre, "</b><br>", sprintf("%.1f", part_globale), "%"),
+                      marker = list(
+                        colors = c("#355C7D", "#6C5B7B", "#C06C84", "#F67280", "#F8B195",
+                                   "#99B898", "#FECEAB", "#E84A5F", "#2A363B", "#FF847C"),
+                        line = list(color = "white", width = 1)),
+                      textfont = list(size = 10)) |>
+  layout(title = list(text = "Répartition du temps de parole féminin par genre (2019)",
+                      x = 0.5, y = 0.98,
+                      font = list(size = 16, color = "#222", family = "Arial", face = "bold")),
+         showlegend = FALSE,
+         uniformtext = list(minsize = 10, mode = "hide"))
+```
+<!-- correlation-->
+```{r}
+cor_data <- base_theme_2019 |>
+select(genre, women_expression_rate, total_declarations_duration) |>
+mutate(total_declarations_duration = total_declarations_duration / 3600)
+cor_data <- cor_data |> mutate(total_declarations_duration =round(total_declarations_duration,1),
+women_expression_rate = round(women_expression_rate, 2))
+```
+
+```{r}
+graphique10 <- ggplot(cor_data, aes(x = total_declarations_duration,
+                                    y = women_expression_rate, label = genre)) +
+  geom_point(color = "#e75480", size = 3) +
+  geom_text_repel(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, color = "gray40", linetype = "dashed") +
+  labs(title = "Corrélation entre la durée des programmes et le taux de parole féminin (2019)",
+       x = "Durée totale des programmes (heures)",
+       y = "Taux de parole féminin (%)") +
+  theme_minimal(base_size = 11)
+```
+
+# Visibilité des femmes
+
+## Column {data-width=500}
+
+###
+
+```{r}
+ggplotly(graphique)
+```
+
+###
+
+```{r}
+ggplotly(graphique2)
+```
+
+## Column
+
+###
+
+```{r}
+ggplotly(graphique3)
+```
+
+###
+
+```{r}
+ggplotly(graphique4)
+```
+
+# Visibilité par média
+
+## Column {data-width=500}
+
+### 
+
+```{r}
+ggplotly(graphique5)
+```
+
+## Column
+
+### 
+
+```{r}
+ggplotly(graphique6)
+```
+
+# Évolution dans le temps
+
+## Column {data_width =700}
+
+### Courbe d'évolution du temps de parole des femmes par an
+
+```{r}
+subplot(graphique7,graphique8,nrows = 2)
+```
+
+## Column
+
+### Comparaison de la progression par année pour la télé
+
+```{r}
+fluidRow(
+  column(width = 6,
+         sliderInput(inputId = "annee1",
+                     label = "Choisir l'année :",
+                     min = 2010,
+                     max = 2019,
+                     value = 2010,
+                     step = 1,
+                     sep = "")),
+  column(width = 6,
+         selectInput(inputId = "chaine",
+                     label = "Sélectionnez une chaîne :",
+                     choices = unique(base_tv_years2$chaine),
+                     selected = "TF1"))
+)
+```
+
+```{r}
+fluidRow(
+  column(width = 6, gaugeOutput("chaine_gauge1")),
+  column(width = 6, gaugeOutput("chaine_gauge2"))
+)
+```
+
+### Comparaison de la progression par année pour la radio
+
+```{r}
+fluidRow(
+  column(width = 6,
+         sliderInput(inputId = "annee2",
+                     label = "Choisir l'année :",
+                     min = 1995,
+                     max = 2019,
+                     value = 1995,
+                     step = 1,
+                     sep = "")),
+  column(width = 6,
+         selectInput(inputId = "radio",
+                     label = "Sélectionnez une chaîne :",
+                     choices = unique(base_radio_years2$radio),
+                     selected = "France.Culture"))
+)
+```
+
+```{r}
+fluidRow(
+  column(width = 6, gaugeOutput("radio_gauge3")),
+  column(width = 6, gaugeOutput("radio_gauge4"))
+)
+```
+
+# Quels secteurs dans l'audiovisuel
+
+## Column {data_width = 500}
+
+###
+
+```{r}
+selectInput(
+        inputId = "genre",
+        label = "Choisir un genre :",
+        choices = unique(base_theme_2019$genre),
+        selected = "Magazine"
+)
+```
+
+```{r}
+plotlyOutput("camenbert")
+```
+
+## column
+
+###
+
+```{r}
+ggplotly(graphique9)
+```
+
+###
+
+```{r}
+ggplotly(graphique10)
+```
+
+# Annexe
+
+Les données utilisées proviennent du site [defis.data.gouv](https://defis.data.gouv.fr/defis/les-francaises-et-francais-face-a-linformation) dans le cadre du [Open Data university Challenge](https://defis.data.gouv.fr/opendatauniversity), plus précisement le thème "Les Françaises et Français face à l'information".\
+
+Les données utilise sont :
+
+
+ - Temps de parole des hommes et des femmes à la télévision et à la radio : <https://defis.data.gouv.fr/datasets/5c6adbae634f4114a5c41776>
+
+ - Temps de parole des femmes et des hommes dans les programmes ayant fait l'objet d’une déclaration au CSA pour son rapport portant sur la représentation des femmes à la télévision et la radio : <https://defis.data.gouv.fr/datasets/603ff508ef46d75437d701f4>
+
+\
+
+Plus précisément les données :
+
+ - 20190308-tv-years.csv
+ - 20190308-stats.csv
+ - 20190308-radio-years.csv
+ - ina-csa-parole-femmes-genreprogramme.csv
+
+
+\
+dashboard réaliser par :
+
+ - <a href="www.linkedin.com/in/pierre-hardy-478955330" target="_blank" style="text-decoration:none;">
+  <img src="https://cdn-icons-png.flaticon.com/512/174/174857.png" width="18"/> [Carfantan Adrien](https://www.linkedin.com/in/adrien-carfantan-066724388/)
+ - <a href="www.linkedin.com/in/pierre-hardy-478955330" target="_blank" style="text-decoration:none;">
+  <img src="https://cdn-icons-png.flaticon.com/512/174/174857.png" width="18"/> [Pierre Hardy](https://www.linkedin.com/in/pierre-hardy-478955330/)
+
