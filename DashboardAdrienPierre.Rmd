@@ -28,7 +28,19 @@ rsconnect::deployApp('C:/Users/adrie/OneDrive/Documents/projet')
 ```
 
 
-
+<!-- palette de couleurs-->
+```{r}
+couleurs <- c(Femmes = "#ff69b4",
+              Hommes = "#1e90ff",
+              radio = "#E69F00",
+              tv = "#009E73",
+              Vacances_scolaires = "#F0E442",
+              Hors_vacances = "#0072B2",
+              Heures_de_pointe = "#D55E00",
+              Autres_heures = "#999999",
+              Musique = "#000000")
+```
+<!-- base-->
 ```{r}
 base_stats <- read.csv(file = "20190308-stats.csv",na.strings = c("", "NA"))
 base_stats <- base_stats |>
@@ -59,7 +71,7 @@ graphique <- plot_ly(data = global_speech,
                      type = "pie",
                      textinfo = "label+percent", textposition = "inside", insidetextorientation = "horizontal",
                      hoverinfo = "text", text = ~paste0(categorie, ": ", round(pourcentage, 1), "%"),
-                     marker = list(colors = c("#ff69b4", "#1e90ff"),
+                     marker = list(colors = couleurs,
                                    line = list(color = "white", width = 1)))|>
   layout(title = "Répartition du temps de parole",
          legend = list(orientation = "v", x = 0, y = 1))
@@ -78,7 +90,7 @@ graphique2 <- plot_ly(data = moyenne_par_media,
                       y = ~taux_moyen_femmes,
                       type = "bar",
                       color = ~media_type,
-                      colors = c("radio" = "#ff8ba0", "tv" = "#7db9ff"),
+                      colors = couleurs,
                       text = ~paste0("Taux moyen: ", round(taux_moyen_femmes, 1), "%"),
                       textposition = "outside",
                       hoverinfo = "text") |>
@@ -91,7 +103,7 @@ graphique2 <- plot_ly(data = moyenne_par_media,
 base_stats <- base_stats |>
   mutate(
     periode_vacances = ifelse(school_holiday_zones == "Hors vacances",
-                              "Hors vacances", "Vacances scolaires"))
+                              "Hors_vacances", "Vacances_scolaires"))
 
 vacances_comparaison <- base_stats |>
   group_by(periode_vacances) |>
@@ -104,7 +116,7 @@ graphique3 <- plot_ly(data = vacances_comparaison,
                       y = ~taux_moyen_femmes,
                       type = "bar",
                       color = ~periode_vacances,
-                      colors = c("Vacances scolaires" = "#ffb6c1", "Hors vacances" = "#7db9ff"),
+                      colors = couleurs,
                       text = ~paste0("Taux moyen:", round(taux_moyen_femmes, 1), "%"),
                       textposition = "outside",
                       hoverinfo = "text") |>
@@ -117,9 +129,9 @@ graphique3 <- plot_ly(data = vacances_comparaison,
 base_stats <- base_stats |>
   mutate(
     heure_pointe = case_when(
-      media_type == "radio" & hour >= 6 & hour < 9 ~ "Heures de pointe",
-      media_type == "tv" & hour >= 19 & hour < 22 ~ "Heures de pointe",
-      TRUE ~ "Autres heures"))
+      media_type == "radio" & hour >= 6 & hour < 9 ~ "Heures_de_pointe",
+      media_type == "tv" & hour >= 19 & hour < 22 ~ "Heures_de_pointe",
+      TRUE ~ "Autres_heures"))
 
 audience_comparaison <- base_stats |>
   group_by(media_type, heure_pointe) |>
@@ -132,7 +144,7 @@ graphique4 <- plot_ly(data = audience_comparaison,
                       y = ~taux_moyen_femmes,
                       type = "bar",
                       color = ~heure_pointe,
-                      colors = c("Heures de pointe" = "#ff8ba0", "Autres heures" = "#7db9ff"),
+                      colors = couleurs,
                       text = ~paste0(round(taux_moyen_femmes, 1), "%"),
                       textposition = "outside",
                       hoverinfo = "text") |>
@@ -162,15 +174,16 @@ graphique5 <- plot_ly(data = tv_moyennes,
                       y = ~reorder(channel_name, duree_moyenne),
                       type = "bar",
                       color = ~categorie,
-                      colors = c("Femmes" = "#ff8ba0", "Hommes" = "#7db9ff"),
+                      colors = couleurs,
                       text = ~paste0(categorie, ": ", round(duree_moyenne, 1), " h"),
                       textposition = "none",
                       orientation = "h",
-                      hoverinfo = "text") |>
+                      hoverinfo = "text",
+                      showlegend = FALSE) |>
   layout(title = "Temps de parole moyen par chaine de television",
          xaxis = list(title = "Duree moyenne (heures)"),
          yaxis = list(title = "Chaine"),
-         barmode = "group")
+         barmode = "stack")
 ```
 <!-- graphique6-->
 ```{r}
@@ -192,15 +205,16 @@ graphique6 <- plot_ly(data = radio_moyennes,
                       y = ~reorder(channel_name, duree_moyenne),
                       type = "bar",
                       color = ~categorie,
-                      colors = c("Femmes" = "#ff8ba0", "Hommes" = "#7db9ff"),
+                      colors = couleurs,
                       text = ~paste0(categorie, ": ", round(duree_moyenne, 1), " h"),
                       textposition = "none",
                       orientation = "h",
-                      hoverinfo = "text") |>
+                      hoverinfo = "text",
+                      showlegend = FALSE) |>
   layout(title = "Temps de parole moyen par station de radio",
          xaxis = list(title = "Duree moyenne (heures)"),
          yaxis = list(title = "Station"),
-         barmode = "group")
+         barmode = "stack")
 ```
 <!-- graphique7-->
 ```{r}
@@ -226,7 +240,7 @@ graphique7 <- plot_ly(data = evolution_femmes,
                       type = 'scatter',
                       mode = 'lines+markers',
                       color = ~media_type,
-                      colors = c("radio" = "#ff8ba0", "tv" = "#7db9ff"),
+                      colors = couleurs,
                       text = ~paste("Année:", year,
                                     "<br>Taux moyen:", round(taux_moyen_femmes, 1), "%",
                                     "<br>Média:", media_type),
@@ -252,10 +266,11 @@ graphique8 <- plot_ly(data = evolution_relative,
                       type = 'scatter',
                       mode = 'lines+markers',
                       color = ~media_type,
-                      colors = c("radio" = "#ff8ba0", "tv" = "#7db9ff"),
+                      colors = couleurs,
                       text = ~paste("Année:", year, "<br>Progression:",
                                     round(progression, 1), "<br>Média:", media_type),
-                      hoverinfo = "text") |>
+                      hoverinfo = "text",
+                      showlegend = FALSE) |>
   layout(title = list(text = "Progression annuelle du taux de parole des femmes", x = 0.5),
          xaxis = list(title = "Année", tickvals = sort(unique(evolution_relative$year))),
          yaxis = list(title = "Évolution (en points de %)"),
@@ -373,6 +388,9 @@ output$camenbert <- renderPlotly({
                                "taux_hommes" = "Hommes",
                                "taux_femmes" = "Femmes",
                                "taux_autre" = "Musique")
+  selected$categorie <- factor(selected$categorie, levels = c("Femmes","Hommes","Musique"))
+  pie_colors <- couleurs[levels(selected$categorie)]
+
   plot_ly(data = selected,
         labels = ~categorie,
         values = ~taux,
@@ -380,7 +398,7 @@ output$camenbert <- renderPlotly({
         textinfo = 'label+percent',
         insidetextorientation = 'radial',
         hoverinfo = 'label+percent',
-        marker = list(colors = c("#E377C2", "#1F77B4", "#AAAAAA"),
+        marker = list(colors = pie_colors,
                   line = list(color = '#FFFFFF', width = 1))) |>
     layout(title = paste0("Répartition du temps de parole sur ", selected$genre),
            showlegend = TRUE, legend = list(orientation = "h", x = 0.3, y = -0.1))
@@ -491,7 +509,7 @@ ggplotly(graphique6)
 ### Courbe d'évolution du temps de parole des femmes par an
 
 ```{r}
-subplot(graphique7,graphique8,nrows = 2)
+subplot(graphique7,graphique8,nrows = 2, shareX = TRUE)
 ```
 
 ## Column
