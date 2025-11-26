@@ -20,13 +20,7 @@ library(writexl)
 library(tidyr)
 library(patchwork)
 library(ggrepel)
-library(rsconnect)
 ```
-
-```{r}
-rsconnect::deployApp('C:/Users/adrie/OneDrive/Documents/projet')
-```
-
 
 <!-- palette de couleurs-->
 ```{r}
