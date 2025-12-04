@@ -26,13 +26,13 @@ library(ggrepel)
 ```{r}
 couleurs <- c(Femmes = "#ff69b4",
               Hommes = "#1e90ff",
-              radio = "#E69F00",
-              tv = "#009E73",
-              Vacances_scolaires = "#F0E442",
-              Hors_vacances = "#0072B2",
-              Heures_de_pointe = "#D55E00",
-              Autres_heures = "#999999",
-              Musique = "#000000")
+              radio = "#F4A259",
+              tv = "#4CAF91",
+              Vacances_scolaires = "#C873B8",
+              Hors_vacances = "#E64173",
+              Heures_de_pointe = "#A5D7E6",
+              Autres_heures = "#8EA5C0",
+              Musique = "#aaaaaa")
 ```
 <!-- base-->
 ```{r}
@@ -239,7 +239,7 @@ graphique7 <- plot_ly(data = evolution_femmes,
                                     "<br>Taux moyen:", round(taux_moyen_femmes, 1), "%",
                                     "<br>Média:", media_type),
                       hoverinfo = "text") |>
-  layout(title = list(text = "Évolution du taux de parole des femmes (1995–2019)", x = 0.5),
+  layout(title = NULL,
          xaxis = list(title = "Année", tickvals = sort(unique(evolution_femmes$year))),
          yaxis = list(title = "Taux moyen (%)", range = c(0, 70)),showlegend = FALSE)
 ```
@@ -262,16 +262,33 @@ graphique8 <- plot_ly(data = evolution_relative,
                       color = ~media_type,
                       colors = couleurs,
                       text = ~paste("Année:", year, "<br>Progression:",
-                                    round(progression, 1), "<br>Média:", media_type),
+                                    round(progression, 1), "%", "<br>Média:", media_type),
                       hoverinfo = "text",
                       showlegend = FALSE) |>
-  layout(title = list(text = "Progression annuelle du taux de parole des femmes", x = 0.5),
+  layout(title = NULL,
          xaxis = list(title = "Année", tickvals = sort(unique(evolution_relative$year))),
          yaxis = list(title = "Évolution (en points de %)"),
          shapes = list(
       list(type = "line",x0 = min(evolution_relative$year),x1 = max(evolution_relative$year),y0 = 0,y1 = 0,
         line = list(dash = "dash", color = "gray60"))))
 ```
+
+```{r}
+final_plot <- subplot(graphique7, graphique8,
+                      nrows = 2, shareX = TRUE, titleY = TRUE) |>
+  layout(xaxis = list(tickangle = 45),
+         annotations = list(list(x = 0.5, y = 1.05,
+                                 text = "Évolution du taux de parole des femmes (1995–2019)",
+                                 showarrow = FALSE,
+                                 xref = "paper", yref = "paper",
+                                 font = list(size = 16)),
+                            list(x = 0.5, y = 0.5,
+                                 text = "Progression annuelle du taux de parole des femmes",
+                                 showarrow = FALSE,
+                                 xref = "paper", yref = "paper",
+                                 font = list(size = 16))))
+```
+
 <!-- gauge tv-->
 ```{r}
 base_tv_years <- read.csv(file = "20190308-tv-years.csv",na = c("", "NA"))
@@ -390,7 +407,7 @@ output$camenbert <- renderPlotly({
         values = ~taux,
         type = 'pie',
         textinfo = 'label+percent',
-        insidetextorientation = 'radial',
+        insidetextorientation = 'horizontal',
         hoverinfo = 'label+percent',
         marker = list(colors = pie_colors,
                   line = list(color = '#FFFFFF', width = 1))) |>
@@ -503,7 +520,7 @@ ggplotly(graphique6)
 ### Courbe d'évolution du temps de parole des femmes par an
 
 ```{r}
-subplot(graphique7,graphique8,nrows = 2, shareX = TRUE)
+final_plot
 ```
 
 ## Column
@@ -562,7 +579,7 @@ fluidRow(
 )
 ```
 
-# Quels secteurs dans l'audiovisuel
+# Quels thématiques
 
 ## Column {data_width = 500}
 
